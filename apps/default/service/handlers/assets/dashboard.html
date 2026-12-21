@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Affiliate earnings</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font: 14px/1.45 system-ui, sans-serif; margin: 16px; color: #1c1c1c; }
+    h1 { font-size: 18px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eee; }
+    button { border: 0; border-radius: 8px; padding: 6px 10px; color: #fff; cursor: pointer; }
+    .meta { color: #555; }
+  </style>
+</head>
+<body>
+  <h1>Earnings</h1>
+  <p class="meta" id="me">Waiting for the host page…</p>
+  <table>
+    <thead><tr><th>When</th><th>Status</th><th>Amount</th><th>Rule</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <pre id="trace" class="meta"></pre>
+  <script>
+    var state = { token: "", program: "", accent: "#146356" };
+    function money(m) {
+      if (!m) return "";
+      var units = Number(m.units || 0);
+      var nanos = Number(m.nanos || 0) / 1e9;
+      return (units + nanos).toFixed(2) + " " + (m.currencyCode || "");
+    }
+    function api(path, body) {
+      return fetch("/affiliate/" + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: state.token ? "Bearer " + state.token : "" },
+        body: JSON.stringify(body || {})
+      }).then(function (r) { return r.json(); });
+    }
+    function load() {
+      api("affiliate.v1.AffiliateService/GetMe", { programKey: state.program }).then(function (me) {
+        document.getElementById("me").textContent = (me.tier || "") + " · " + (me.kycState || "");
+      }).catch(function () {});
+      var tbody = document.getElementById("rows");
+      tbody.innerHTML = "";
+      fetch("/affiliate/affiliate.v1.AffiliateService/ListCommissions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: state.token ? "Bearer " + state.token : "" },
+        body: "{}"
+      }).then(function (r) { return r.text(); }).then(function (text) {
+        text.split("\n").filter(Boolean).forEach(function (line) {
+          var msg; try { msg = JSON.parse(line); } catch (e) { return; }
+          var c = msg.commission || msg;
+          if (!c.lineId && !c.line_id) return;
+          var id = c.lineId || c.line_id;
+          var tr = document.createElement("tr");
+          tr.innerHTML = "<td>" + (c.conversionType || c.conversion_type || "") + "</td><td>" + (c.state || "") +
+            (c.holdReason || c.hold_reason ? " (" + (c.holdReason || c.hold_reason) + ")" : "") + "</td><td>" +
+            money(c.amount) + "</td><td>" + (c.ruleId || c.rule_id || "") + "</td><td></td>";
+          var btn = document.createElement("button");
+          btn.textContent = "Appeal";
+          btn.style.background = state.accent;
+          btn.onclick = function () {
+            var reason = prompt("Why should this be reviewed?");
+            if (!reason) return;
+            api("affiliate.v1.AffiliateService/OpenDispute", { subjectId: id, reason: reason }).then(function () {
+              btn.textContent = "Appealed";
+            });
+          };
+          tr.lastChild.appendChild(btn);
+          tr.onclick = function (ev) {
+            if (ev.target === btn) return;
+            api("affiliate.v1.AffiliateService/GetCommissionTrace", { lineId: id }).then(function (trace) {
+              document.getElementById("trace").textContent = JSON.stringify(trace, null, 2);
+            });
+          };
+          tbody.appendChild(tr);
+        });
+      });
+    }
+    window.addEventListener("message", function (ev) {
+      var data = ev.data || {};
+      if (!data.stawiAff) return;
+      state.token = data.token || "";
+      state.program = data.program || "";
+      state.accent = data.accent || state.accent;
+      load();
+    });
+  </script>
+</body>
+</html>
