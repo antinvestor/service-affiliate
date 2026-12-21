@@ -4,12 +4,13 @@ package business
 import (
 	"context"
 	"database/sql"
-	"fmt"
+	"net/url"
 	"os"
 	"testing"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/pitabwire/frame/v3"
 	fconfig "github.com/pitabwire/frame/v3/config"
@@ -36,20 +37,7 @@ func TestEngineSuite(t *testing.T) {
 }
 
 func (s *EngineSuite) SetupSuite() {
-	admin := os.Getenv("TEST_DATABASE_URL")
-	if admin == "" {
-		admin = "postgres://affiliate:affiliate@127.0.0.1:5432/affiliate_test?sslmode=disable"
-	}
-	name := "a" + util.IDString()
-	db, err := sql.Open("pgx", admin)
-	require.NoError(s.T(), err)
-	_, err = db.Exec("CREATE DATABASE " + name)
-	require.NoError(s.T(), err)
-	s.T().Cleanup(func() {
-		_, _ = db.Exec("DROP DATABASE " + name)
-		_ = db.Close()
-	})
-	dsn := fmt.Sprintf("postgres://affiliate:affiliate@127.0.0.1:5432/%s?sslmode=disable", name)
+	dsn := s.postgresDSN()
 
 	cfg, err := fconfig.FromEnv[config.AffiliateConfig]()
 	if err != nil {
@@ -75,6 +63,57 @@ func (s *EngineSuite) SetupSuite() {
 		Holds:   Holds{Card: 30, MobileMoney: 7, Bank: 7, Bounty: 14},
 		HMACKey: []byte("test-hmac"),
 	}
+}
+
+// postgresDSN uses a local server when one is already listening, and a
+// Postgres container otherwise. CI runners have Docker and no local server.
+func (s *EngineSuite) postgresDSN() string {
+	admin := os.Getenv("TEST_DATABASE_URL")
+	if admin == "" {
+		admin = "postgres://affiliate:affiliate@127.0.0.1:5432/affiliate_test?sslmode=disable"
+	}
+	if pingPostgres(admin) {
+		return s.childDatabase(admin)
+	}
+	ctx := context.Background()
+	ctr, err := postgres.Run(ctx, "postgres:16-alpine",
+		postgres.WithDatabase("affiliate"),
+		postgres.WithUsername("affiliate"),
+		postgres.WithPassword("affiliate"),
+		postgres.BasicWaitStrategies(),
+	)
+	require.NoError(s.T(), err)
+	s.T().Cleanup(func() { _ = ctr.Terminate(context.Background()) })
+	dsn, err := ctr.ConnectionString(ctx, "sslmode=disable")
+	require.NoError(s.T(), err)
+	return dsn
+}
+
+func (s *EngineSuite) childDatabase(admin string) string {
+	name := "a" + util.IDString()
+	db, err := sql.Open("pgx", admin)
+	require.NoError(s.T(), err)
+	_, err = db.Exec("CREATE DATABASE " + name)
+	require.NoError(s.T(), err)
+	s.T().Cleanup(func() {
+		_, _ = db.Exec("DROP DATABASE " + name + " WITH (FORCE)")
+		_ = db.Close()
+	})
+	parsed, err := url.Parse(admin)
+	require.NoError(s.T(), err)
+	parsed.Path = "/" + name
+	return parsed.String()
+}
+
+func pingPostgres(dsn string) bool {
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		return false
+	}
+	defer db.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	return db.PingContext(ctx) == nil
 }
 
 func (s *EngineSuite) SetupTest() {
