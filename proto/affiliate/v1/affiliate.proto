@@ -1,0 +1,606 @@
+syntax = "proto3";
+
+package affiliate.v1;
+
+import "common/v1/common.proto";
+import "common/v1/money.proto";
+import "common/v1/permissions.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/antinvestor/service-affiliate/apps/default/gen/affiliate/v1;affiliatev1";
+
+// ConversionKind is the class of a conversion fact.
+enum ConversionKind {
+  CONVERSION_KIND_UNSPECIFIED = 0;
+  MONETARY = 1;
+  QUALITY = 2;
+  REVERSAL = 3;
+}
+
+// ReversalReason says why a monetary conversion was undone.
+enum ReversalReason {
+  REVERSAL_REASON_UNSPECIFIED = 0;
+  REFUND = 1;
+  CHARGEBACK = 2;
+  CANCEL = 3;
+  FRAUD = 4;
+}
+
+// AffiliateJob is one bounded Trustage pass.
+enum AffiliateJob {
+  AFFILIATE_JOB_UNSPECIFIED = 0;
+  HOLD_RELEASE = 1;
+  TOUCH_EXPIRY = 2;
+  FRAUD_RESCORE = 3;
+  RECURRING_SWEEP = 4;
+  PAYOUT_BATCH = 5;
+  PAYOUT_RECONCILE = 6;
+  QUALITY_SCORES = 7;
+  EVIDENCE_SEAL = 8;
+  STATEMENT_CLOSE = 9;
+  RETENTION_PURGE = 10;
+}
+
+// EvidenceRef points at a record in another system. Payloads are never copied.
+message EvidenceRef {
+  string system = 1;
+  string ref = 2;
+}
+
+// ConversionEvent is the canonical fact any product, or billing, reports.
+message ConversionEvent {
+  string idempotency_key = 1;
+  string source = 2;
+  string product = 3;
+  string partition_id = 4;
+  string tenant_id = 5;
+  string subject_profile_id = 6;
+  string conversion_type = 7;
+  ConversionKind kind = 8;
+  common.v1.Money amount = 9;
+  common.v1.Money tax = 10;
+  google.protobuf.Timestamp occurred_at = 11;
+  string subscription_id = 12;
+  string reverses_key = 13;
+  ReversalReason reversal_reason = 14;
+  string coupon_code = 15;
+  string click_id = 16;
+  repeated EvidenceRef evidence = 17;
+  google.protobuf.Struct attributes = 18;
+}
+
+message RecordTouchRequest {
+  string program_key = 1;
+  string code = 2;
+  string click_id = 3;
+  bool beacon = 4;
+  string landing_url = 5;
+  string referrer = 6;
+  string country = 7;
+  string partition_id = 8;
+  string tenant_id = 9;
+  string profile_id = 10;
+}
+
+message RecordTouchResponse {
+  string click_id = 1;
+  bool attributable = 2;
+  bool bot = 3;
+  string rejected_rule = 4;
+}
+
+message AttachProfileRequest {
+  string program_key = 1;
+  string profile_id = 2;
+  string click_id = 3;
+  string coupon = 4;
+  string partition_id = 5;
+  string tenant_id = 6;
+  string device_id = 7;
+  string country = 8;
+  string email_domain = 9;
+  string email_hash = 10;
+  string phone_hash = 11;
+}
+
+message AttachProfileResponse {
+  string attribution_id = 1;
+  string state = 2;
+  string model = 3;
+  string affiliate_id = 4;
+  bool credited = 5;
+}
+
+message RecordConversionRequest {
+  ConversionEvent event = 1;
+}
+
+message RecordConversionResponse {
+  string conversion_id = 1;
+  bool duplicate = 2;
+  int32 lines_written = 3;
+}
+
+message ResolveCodeRequest {
+  string program_key = 1;
+  string code = 2;
+  string partition_id = 3;
+}
+
+message ResolveCodeResponse {
+  string affiliate_id = 1;
+  string code = 2;
+  bool billing_discount_enabled = 3;
+  string billing_discount_id = 4;
+}
+
+message GetAttributionRequest {
+  string program_key = 1;
+  string profile_id = 2;
+  string partition_id = 3;
+}
+
+message GetAttributionResponse {
+  string attribution_id = 1;
+  string affiliate_id = 2;
+  string state = 3;
+  string model = 4;
+  string plan_version_id = 5;
+}
+
+// TrackingService is the small surface product backends and aff.js call.
+service TrackingService {
+  option (common.v1.service_permissions) = {
+    namespace: "service_affiliate"
+    permissions: [
+      "touch_record",
+      "profile_attach",
+      "conversion_record",
+      "code_resolve",
+      "attribution_view"
+    ]
+  };
+  rpc RecordTouch(RecordTouchRequest) returns (RecordTouchResponse) {
+    option (common.v1.method_permissions) = {allow_unauthenticated: true};
+  }
+  rpc AttachProfile(AttachProfileRequest) returns (AttachProfileResponse) {
+    option (common.v1.method_permissions) = {permissions: ["profile_attach"]};
+  }
+  rpc RecordConversion(RecordConversionRequest) returns (RecordConversionResponse) {
+    option (common.v1.method_permissions) = {permissions: ["conversion_record"]};
+  }
+  rpc ResolveCode(ResolveCodeRequest) returns (ResolveCodeResponse) {
+    option (common.v1.method_permissions) = {allow_unauthenticated: true};
+  }
+  rpc GetAttribution(GetAttributionRequest) returns (GetAttributionResponse) {
+    option (common.v1.method_permissions) = {permissions: ["attribution_view"]};
+  }
+}
+
+message EnrollRequest {
+  string program_key = 1;
+  string profile_id = 2;
+  string kind = 3;
+  string display_handle = 4;
+  string organisation_name = 5;
+  string tax_residency = 6;
+  string tin = 7;
+  string partition_id = 8;
+  string tenant_id = 9;
+}
+
+message EnrollResponse {
+  string affiliate_id = 1;
+  string state = 2;
+  string tier = 3;
+  string code = 4;
+}
+
+message GetMeRequest {
+  string program_key = 1;
+}
+
+message Balance {
+  string currency = 1;
+  string product = 2;
+  common.v1.Money payable = 3;
+  common.v1.Money held = 4;
+  common.v1.Money paid = 5;
+}
+
+message GetMeResponse {
+  string affiliate_id = 1;
+  string tier = 2;
+  string state = 3;
+  string kyc_state = 4;
+  string kind = 5;
+  repeated Balance balances = 6;
+  string quality_score = 7;
+}
+
+message CreateLinkRequest {
+  string program_key = 1;
+  string destination = 2;
+  string campaign = 3;
+  string sub_id = 4;
+}
+
+message CreateLinkResponse {
+  string link_id = 1;
+  string code = 2;
+  string url = 3;
+}
+
+message ListLinksRequest {
+  common.v1.SearchRequest search = 1;
+  string program_key = 2;
+}
+
+message ListLinksResponse {
+  string link_id = 1;
+  string code = 2;
+  string destination = 3;
+  string campaign = 4;
+  string state = 5;
+  string url = 6;
+}
+
+message CommissionSummary {
+  string line_id = 1;
+  string state = 2;
+  common.v1.Money amount = 3;
+  string currency = 4;
+  string rule_id = 5;
+  string plan_version_id = 6;
+  string product = 7;
+  google.protobuf.Timestamp hold_until = 8;
+  string hold_reason = 9;
+  int32 risk_score = 10;
+  string referral_alias = 11;
+  string conversion_type = 12;
+  int32 cycle_no = 13;
+}
+
+message ListCommissionsResponse {
+  CommissionSummary commission = 1;
+}
+
+message GetCommissionTraceRequest {
+  string line_id = 1;
+}
+
+message TraceStep {
+  string stage = 1;
+  string summary = 2;
+  string ref = 3;
+  string state = 4;
+}
+
+message FiredRule {
+  string rule_id = 1;
+  string name = 2;
+  string outcome = 3;
+  string reason = 4;
+  google.protobuf.Timestamp decided_at = 5;
+}
+
+message GetCommissionTraceResponse {
+  CommissionSummary commission = 1;
+  repeated TraceStep steps = 2;
+  repeated FiredRule rules = 3;
+  string plan_version = 4;
+  string rule_text = 5;
+  bool appeal_open = 6;
+}
+
+message ListPayoutsResponse {
+  string payout_item_id = 1;
+  string batch_period = 2;
+  string state = 3;
+  common.v1.Money gross = 4;
+  common.v1.Money withholding = 5;
+  common.v1.Money net = 6;
+  string currency = 7;
+  string provider_ref_last4 = 8;
+  string ledger_tx_id = 9;
+}
+
+message GetStatementRequest {
+  string period = 1;
+  string currency = 2;
+  string format = 3;
+}
+
+message GetStatementResponse {
+  string format = 1;
+  bytes body = 2;
+  string chain_head_hash = 3;
+  string seal_root = 4;
+  string filename = 5;
+}
+
+message OpenDisputeRequest {
+  string subject_id = 1;
+  string reason = 2;
+}
+
+message OpenDisputeResponse {
+  string dispute_id = 1;
+  string state = 2;
+}
+
+message ListDisputesResponse {
+  string dispute_id = 1;
+  string subject_id = 2;
+  string reason = 3;
+  string state = 4;
+  string resolution = 5;
+}
+
+message SavePayoutMethodRequest {
+  string route = 1;
+  string recipient_name = 2;
+  string account = 3;
+  string currency = 4;
+}
+
+message SavePayoutMethodResponse {
+  string payout_method_id = 1;
+}
+
+// AffiliateService is what the dashboard reads. It returns the rows payouts use.
+service AffiliateService {
+  option (common.v1.service_permissions) = {
+    namespace: "service_affiliate"
+    permissions: [
+      "touch_record",
+      "profile_attach",
+      "conversion_record",
+      "code_resolve",
+      "attribution_view",
+      "affiliate_enroll",
+      "affiliate_view",
+      "link_manage",
+      "commission_view",
+      "payout_view",
+      "dispute_open",
+      "payout_method_manage",
+      "program_manage",
+      "review_decide",
+      "dispute_resolve",
+      "tier_manage",
+      "chain_verify",
+      "job_run"
+    ]
+    role_bindings: [
+      {
+        role: ROLE_MEMBER
+        permissions: [
+          "affiliate_enroll",
+          "affiliate_view",
+          "link_manage",
+          "commission_view",
+          "payout_view",
+          "dispute_open",
+          "payout_method_manage"
+        ]
+      },
+      {
+        role: ROLE_ADMIN
+        permissions: [
+          "affiliate_view",
+          "commission_view",
+          "payout_view",
+          "program_manage",
+          "review_decide",
+          "dispute_resolve",
+          "tier_manage",
+          "chain_verify"
+        ]
+      },
+      {
+        role: ROLE_SERVICE
+        permissions: [
+          "touch_record",
+          "profile_attach",
+          "conversion_record",
+          "code_resolve",
+          "attribution_view",
+          "job_run"
+        ]
+      },
+      {
+        role: ROLE_OWNER
+        permissions: [
+          "touch_record",
+          "profile_attach",
+          "conversion_record",
+          "code_resolve",
+          "attribution_view",
+          "affiliate_enroll",
+          "affiliate_view",
+          "link_manage",
+          "commission_view",
+          "payout_view",
+          "dispute_open",
+          "payout_method_manage",
+          "program_manage",
+          "review_decide",
+          "dispute_resolve",
+          "tier_manage",
+          "chain_verify",
+          "job_run"
+        ]
+      }
+    ]
+  };
+  rpc Enroll(EnrollRequest) returns (EnrollResponse) {
+    option (common.v1.method_permissions) = {permissions: ["affiliate_enroll"]};
+  }
+  rpc GetMe(GetMeRequest) returns (GetMeResponse) {
+    option (common.v1.method_permissions) = {permissions: ["affiliate_view"]};
+  }
+  rpc CreateLink(CreateLinkRequest) returns (CreateLinkResponse) {
+    option (common.v1.method_permissions) = {permissions: ["link_manage"]};
+  }
+  rpc ListLinks(ListLinksRequest) returns (stream ListLinksResponse) {
+    option (common.v1.method_permissions) = {permissions: ["link_manage"]};
+  }
+  rpc ListCommissions(common.v1.SearchRequest) returns (stream ListCommissionsResponse) {
+    option (common.v1.method_permissions) = {permissions: ["commission_view"]};
+  }
+  rpc GetCommissionTrace(GetCommissionTraceRequest) returns (GetCommissionTraceResponse) {
+    option (common.v1.method_permissions) = {permissions: ["commission_view"]};
+  }
+  rpc ListPayouts(common.v1.SearchRequest) returns (stream ListPayoutsResponse) {
+    option (common.v1.method_permissions) = {permissions: ["payout_view"]};
+  }
+  rpc GetStatement(GetStatementRequest) returns (GetStatementResponse) {
+    option (common.v1.method_permissions) = {permissions: ["payout_view"]};
+  }
+  rpc OpenDispute(OpenDisputeRequest) returns (OpenDisputeResponse) {
+    option (common.v1.method_permissions) = {permissions: ["dispute_open"]};
+  }
+  rpc ListDisputes(common.v1.SearchRequest) returns (stream ListDisputesResponse) {
+    option (common.v1.method_permissions) = {permissions: ["dispute_open"]};
+  }
+  rpc SavePayoutMethod(SavePayoutMethodRequest) returns (SavePayoutMethodResponse) {
+    option (common.v1.method_permissions) = {permissions: ["payout_method_manage"]};
+  }
+}
+
+message SaveProgramRequest {
+  string yaml = 1;
+  string partition_id = 2;
+  string tenant_id = 3;
+}
+
+message SaveProgramResponse {
+  string program_id = 1;
+  int32 plans_published = 2;
+}
+
+message PublishPlanVersionRequest {
+  string program_key = 1;
+  string plan_key = 2;
+  int32 version = 3;
+  string rules_yaml = 4;
+  string partition_id = 5;
+  string tenant_id = 6;
+}
+
+message PublishPlanVersionResponse {
+  string plan_version_id = 1;
+  string rules_sha256 = 2;
+}
+
+message RegisterConversionTypeRequest {
+  string program_key = 1;
+  string key = 2;
+  string kind = 3;
+  string source = 4;
+  string partition_id = 5;
+}
+
+message RegisterConversionTypeResponse {
+  string conversion_type_id = 1;
+}
+
+message ReviewItem {
+  string review_id = 1;
+  string subject_id = 2;
+  string reason = 3;
+  string state = 4;
+}
+
+message ListReviewQueueResponse {
+  ReviewItem item = 1;
+}
+
+message DecideReviewRequest {
+  string review_id = 1;
+  string decision = 2;
+  string note = 3;
+}
+
+message DecideReviewResponse {
+  string state = 1;
+}
+
+message ResolveDisputeRequest {
+  string dispute_id = 1;
+  string resolution = 2;
+  bool uphold = 3;
+}
+
+message ResolveDisputeResponse {
+  string state = 1;
+  string resolution_line_id = 2;
+}
+
+message SetAffiliateTierRequest {
+  string affiliate_id = 1;
+  string tier = 2;
+  int32 contract_hold_days = 3;
+}
+
+message SetAffiliateTierResponse {
+  string tier = 1;
+}
+
+message VerifyChainRequest {
+  string affiliate_id = 1;
+}
+
+message VerifyChainResponse {
+  bool ok = 1;
+  int32 events = 2;
+  string head_hash = 3;
+  string mismatch_seq = 4;
+}
+
+service ProgramAdminService {
+  option (common.v1.service_permissions) = {namespace: "service_affiliate"};
+  rpc SaveProgram(SaveProgramRequest) returns (SaveProgramResponse) {
+    option (common.v1.method_permissions) = {permissions: ["program_manage"]};
+  }
+  rpc PublishPlanVersion(PublishPlanVersionRequest) returns (PublishPlanVersionResponse) {
+    option (common.v1.method_permissions) = {permissions: ["program_manage"]};
+  }
+  rpc RegisterConversionType(RegisterConversionTypeRequest) returns (RegisterConversionTypeResponse) {
+    option (common.v1.method_permissions) = {permissions: ["program_manage"]};
+  }
+  rpc ListReviewQueue(common.v1.SearchRequest) returns (stream ListReviewQueueResponse) {
+    option (common.v1.method_permissions) = {permissions: ["review_decide"]};
+  }
+  rpc DecideReview(DecideReviewRequest) returns (DecideReviewResponse) {
+    option (common.v1.method_permissions) = {permissions: ["review_decide"]};
+  }
+  rpc ResolveDispute(ResolveDisputeRequest) returns (ResolveDisputeResponse) {
+    option (common.v1.method_permissions) = {permissions: ["dispute_resolve"]};
+  }
+  rpc SetAffiliateTier(SetAffiliateTierRequest) returns (SetAffiliateTierResponse) {
+    option (common.v1.method_permissions) = {permissions: ["tier_manage"]};
+  }
+  rpc VerifyChain(VerifyChainRequest) returns (VerifyChainResponse) {
+    option (common.v1.method_permissions) = {permissions: ["chain_verify"]};
+  }
+}
+
+message JobRunRequest {
+  AffiliateJob job = 1;
+  int32 batch_size = 2;
+}
+
+message JobRunResponse {
+  int32 processed = 1;
+  bool more = 2;
+}
+
+service AffiliateJobService {
+  option (common.v1.service_permissions) = {namespace: "service_affiliate"};
+  rpc JobRun(JobRunRequest) returns (JobRunResponse) {
+    option (common.v1.method_permissions) = {permissions: ["job_run"]};
+  }
+}

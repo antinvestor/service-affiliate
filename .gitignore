@@ -1,0 +1,14 @@
+vendor
+.idea/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.out
+coverage.html
+.tmp/
+WORK_STATE.md
+.claude/
+docker.env

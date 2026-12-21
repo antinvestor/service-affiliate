@@ -1,0 +1,45 @@
+program: stawicv
+partition: <stawicv partition id>
+billing_discount: false
+destination_hosts: [stawicv.com, stawi.example]
+markets: [UG, KE]
+attribution:
+  model: last_click
+  touch_window_days: 30
+  coupon_override: within_7_days_of_signup
+conversion_types:
+  - { key: signup, kind: QUALITY }
+  - { key: email.verified, kind: QUALITY }
+  - { key: job.first_posted, kind: QUALITY }
+  - { key: retention.d30, kind: QUALITY }
+  - { key: payment.succeeded, kind: MONETARY, source: billing }
+plans:
+  - key: hire-recurring
+    version: 3
+    applies_to: { product: stawi-hire, billing_plans: [hire-starter, hire-growth] }
+    rules:
+      - id: r1-activation-bounty
+        on: job.first_posted
+        pay: { flat: { USD: "10.00", UGX: "35000" } }
+        once_per: subject
+      - id: r2-recurring-share
+        on: payment.succeeded
+        pay: { percent: "25" }
+        recurring: { cycles: 12 }
+        cap: { per_subject: { USD: "150.00" } }
+        gate: { requires: [job.first_posted], within_days: 60 }
+      - id: r3-volume-tier
+        on: period.close
+        tiers:
+          - { min_conversions: 10, bonus_percent: "5" }
+          - { min_conversions: 25, bonus_percent: "10" }
+    hold_days: { mobile_money: 14, card: 60, bank: 30, bounty: 14 }
+  - key: cv-review-oneoff
+    version: 1
+    applies_to: { product: stawicv-pro-review }
+    rules:
+      - id: r1-first-purchase
+        on: payment.succeeded
+        first_purchase_only: true
+        pay: { percent: "20", max: { UGX: "15000" } }
+    hold_days: { mobile_money: 14, card: 60, bank: 30 }

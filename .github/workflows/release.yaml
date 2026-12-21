@@ -1,0 +1,17 @@
+name: Release
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing image tag to ship (for example v0.1.0). Empty builds from the ref.
+        required: false
+        default: ""
+jobs:
+  docker:
+    if: github.event_name == 'push' || inputs.tag == ''
+    permissions:
+      contents: read
+      packages: write
+    uses: antinvestor/common/.github/workflows/docker-release.yml@main

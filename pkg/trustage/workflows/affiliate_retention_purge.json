@@ -1,0 +1,61 @@
+{
+  "version": "1.2",
+  "name": "affiliate_retention_purge",
+  "description": "Tombstone erasures and purge old touches.",
+  "input": {
+    "schedule_name": "affiliate_retention_purge"
+  },
+  "config": {
+    "process_commands": [
+      "affiliate.v1.AffiliateJobService/JobRun"
+    ],
+    "terminal_states": [
+      "stalled"
+    ],
+    "owner": "affiliate"
+  },
+  "schedules": [
+    {
+      "name": "affiliate_retention_purge",
+      "cron_expr": "0 4 * * *",
+      "timezone": "UTC",
+      "input_payload": {}
+    }
+  ],
+  "steps": [
+    {
+      "id": "run",
+      "type": "call",
+      "call": {
+        "action": "connect.call",
+        "input": {
+          "service": "affiliate.v1.AffiliateJobService",
+          "rpc": "JobRun",
+          "request": {
+            "job": "RETENTION_PURGE",
+            "batchSize": 500
+          },
+          "endpoint": "${SERVICE_ENDPOINT}"
+        },
+        "output_var": "batch"
+      },
+      "retry": {
+        "max_attempts": 3,
+        "initial_interval": "10s",
+        "backoff_coefficient": 2.0,
+        "max_interval": "2m"
+      },
+      "on_success": [
+        {
+          "condition": "has(vars.batch.more) && vars.batch.more == true",
+          "target": "run"
+        },
+        {
+          "condition": "true",
+          "target": "end"
+        }
+      ],
+      "on_failure": "stalled"
+    }
+  ]
+}
