@@ -72,17 +72,20 @@ func selfEndpoint(service string) string {
 	return "http://" + service + "." + ns + ".svc:80"
 }
 
+// withEndpoint replaces the endpoint placeholder in every embedded workflow.
+// The files are placed at the root of the returned filesystem: SyncFromFS
+// reads "." and only handles .json files directly under it, not a directory.
 func withEndpoint(src fs.FS, endpoint string) (fs.FS, error) {
 	out := fstest.MapFS{}
 	err := fs.WalkDir(src, ".", func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil || d.IsDir() {
+		if walkErr != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".json") {
 			return walkErr
 		}
 		raw, readErr := fs.ReadFile(src, path)
 		if readErr != nil {
 			return readErr
 		}
-		out[path] = &fstest.MapFile{Data: []byte(strings.ReplaceAll(string(raw), endpointPlaceholder, endpoint))}
+		out[d.Name()] = &fstest.MapFile{Data: []byte(strings.ReplaceAll(string(raw), endpointPlaceholder, endpoint))}
 		return nil
 	})
 	return out, err
