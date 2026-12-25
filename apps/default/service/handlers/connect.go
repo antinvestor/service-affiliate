@@ -5,8 +5,8 @@ import (
 	"context"
 	"time"
 
+	commonv1 "buf.build/gen/go/antinvestor/common/protocolbuffers/go/common/v1"
 	"connectrpc.com/connect/v2"
-	commonv1 "github.com/antinvestor/common/v3/v1"
 	"github.com/pitabwire/frame/v3/security"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
