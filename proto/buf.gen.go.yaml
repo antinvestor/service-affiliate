@@ -5,10 +5,17 @@ managed:
   enabled: true
   disable:
     - module: buf.build/bufbuild/protovalidate
-    - module: buf.build/antinvestor/common
   override:
     - file_option: go_package_prefix
       value: github.com/antinvestor/service-affiliate/apps/default/gen
+    # Imported common types must resolve to the BSR-generated Go package, not
+    # the module's own go_package (github.com/antinvestor/common/v3/v1): the
+    # payment/ledger/profile clients use the BSR common package, and both
+    # register common/v1/*.proto, which panics at init with a duplicate
+    # registration (service-payment, service-trustage and service-profile).
+    - file_option: go_package_prefix
+      module: buf.build/antinvestor/common
+      value: buf.build/gen/go/antinvestor/common/protocolbuffers/go
 plugins:
   - remote: buf.build/protocolbuffers/go:v1.36.12
     out: ../apps/default/gen

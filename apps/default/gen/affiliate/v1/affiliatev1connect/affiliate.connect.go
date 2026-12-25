@@ -5,9 +5,9 @@
 package affiliatev1connect
 
 import (
+	v11 "buf.build/gen/go/antinvestor/common/protocolbuffers/go/common/v1"
 	connect "connectrpc.com/connect/v2"
 	context "context"
-	v11 "github.com/antinvestor/common/v3/v1"
 	v1 "github.com/antinvestor/service-affiliate/apps/default/gen/affiliate/v1"
 	sync "sync"
 )

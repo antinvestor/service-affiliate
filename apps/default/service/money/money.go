@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	commonv1 "github.com/antinvestor/common/v3/v1"
+	commonv1 "buf.build/gen/go/antinvestor/common/protocolbuffers/go/common/v1"
 	"github.com/cockroachdb/apd/v3"
 	"github.com/pitabwire/util/decimalx"
 )
